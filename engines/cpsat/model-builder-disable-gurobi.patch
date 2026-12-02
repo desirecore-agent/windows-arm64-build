@@ -1,0 +1,43 @@
+diff --git a/cmake/cpp.cmake b/cmake/cpp.cmake
+--- a/cmake/cpp.cmake
++++ b/cmake/cpp.cmake
+@@ -81,6 +81,7 @@
+   list(APPEND OR_TOOLS_COMPILE_DEFINITIONS "USE_GLPK")
+ endif()
+ if(USE_GUROBI)
++  list(APPEND OR_TOOLS_COMPILE_DEFINITIONS "USE_GUROBI")
+   set(GUROBI_DIR gurobi)
+ endif()
+ if(USE_HIGHS)
+diff --git a/ortools/linear_solver/wrappers/model_builder_helper.cc b/ortools/linear_solver/wrappers/model_builder_helper.cc
+--- a/ortools/linear_solver/wrappers/model_builder_helper.cc
++++ b/ortools/linear_solver/wrappers/model_builder_helper.cc
+@@ -550,10 +550,12 @@
+     return true;
+   }
+ #endif  // USE_HIGHS
++#ifdef USE_GUROBI
+   if (solver_type_.value() ==
+           MPModelRequest::GUROBI_MIXED_INTEGER_PROGRAMMING ||
+       solver_type_.value() == MPModelRequest::GUROBI_LINEAR_PROGRAMMING) {
+     return GurobiIsCorrectlyInstalled();
+   }
++#endif  // USE_GUROBI
+   return false;
+ }
+@@ -610,10 +612,15 @@
+     case MPModelRequest::
+         GUROBI_LINEAR_PROGRAMMING:  // ABSL_FALLTHROUGH_INTENDED
+     case MPModelRequest::GUROBI_MIXED_INTEGER_PROGRAMMING: {
++#ifdef USE_GUROBI
+       const auto temp = GurobiSolveProto(std::move(request));
+       if (temp.ok()) {
+         response_ = std::move(temp.value());
+       }
++#else
++      response_.emplace().set_status(
++          MPSolverResponseStatus::MPSOLVER_SOLVER_TYPE_UNAVAILABLE);
++#endif  // USE_GUROBI
+       break;
+     }
+ #if defined(USE_HIGHS)
