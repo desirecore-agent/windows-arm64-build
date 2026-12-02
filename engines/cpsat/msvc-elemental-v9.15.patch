@@ -7,7 +7,7 @@ diff --git a/ortools/math_opt/elemental/python/elemental.cc b/ortools/math_opt/e
 @@ -469,6 +469,103 @@
    return ThrowIfError(DynamicGetSliceSize(e, attr, key_index, element_id));
  }
- 
+
 +template <typename Descriptor>
 +void RegisterAttrOperations(
 +    py::class_<Elemental, std::unique_ptr<Elemental>>& elemental) {
@@ -106,7 +106,7 @@ diff --git a/ortools/math_opt/elemental/python/elemental.cc b/ortools/math_opt/e
 +}
 +
  }  // namespace
- 
+
  PYBIND11_MODULE(cpp_elemental, py_module) {
 @@ -635,98 +732,7 @@
    ForEach(
