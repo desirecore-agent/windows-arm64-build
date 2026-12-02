@@ -43,7 +43,7 @@ jobs:
         run: |
           $root = Join-Path $env:RUNNER_TEMP 'wheelhouse'
           $original = Join-Path $root 'python/python.exe'
-          & $original -B engines/wheelhouse/assemble.py prepare $root
+          & $original -X utf8 -B engines/wheelhouse/assemble.py prepare $root
       - name: 用随包 Python 离线安装及求解
         shell: pwsh
         run: |
@@ -70,7 +70,7 @@ jobs:
             }
             $proof | Set-Content -Encoding utf8 (Join-Path $root 'offline/NATIVE-SMOKE.json')
             Write-Output $proof
-            & $original -B engines/wheelhouse/assemble.py publishable $root
+            & $original -X utf8 -B engines/wheelhouse/assemble.py publishable $root
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } else {
             & $python -I -c 'import numpy,pandas,pydantic,google.protobuf,sysconfig; assert sysconfig.get_platform()=="win-arm64"; print("ARM64 dependency preflight passed")'
