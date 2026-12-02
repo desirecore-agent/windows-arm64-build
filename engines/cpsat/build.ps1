@@ -50,6 +50,8 @@ $after = @'
     GIT_TAG "66c46b8c9436613fd81bc5d03f63a61933a4dcc3"
 '@
 Update-Source 'cmake/dependencies/CMakeLists.txt' $before $after
+# 移植上游 MSVC 绑定修复，不改变 CP-SAT 主库。
+& git -C $source apply --ignore-whitespace (Join-Path $PSScriptRoot 'msvc-elemental-v9.15.patch')
 $patchFile = Join-Path $artifact 'ortools-arm64.patch'
 & git -C $source diff --binary "--output=$patchFile"
 
@@ -77,16 +79,6 @@ if (-not (Test-Path -LiteralPath $wheel -PathType Leaf)) {
     Get-ChildItem (Join-Path $build 'python/dist')
     throw "缺少预期的 ARM64 wheel $wheelName"
 }
-
-# 验收时预取固定版本依赖，新环境只从本地目录安装。
-$closure = (New-Item -Path (Join-Path $work 'wheelhouse') -ItemType Directory).FullName
-& $python -m pip download --disable-pip-version-check --only-binary=:all: --no-deps -d $closure -r (Join-Path $PSScriptRoot 'requirements-runtime.txt')
-$venv = Join-Path $work 'test-venv'
-& $python -m venv $venv
-$testPython = Join-Path $venv 'Scripts/python.exe'
-& $testPython -m pip install --disable-pip-version-check --no-index --find-links $closure $wheel
-& $testPython -m pip check
-& $testPython -I (Join-Path $PSScriptRoot 'verify.py') $wheel (Join-Path $artifact 'verification.json')
 
 Copy-Item -LiteralPath $wheel -Destination $artifact
 $licenses = (New-Item -Path (Join-Path $artifact 'licenses') -ItemType Directory).FullName
@@ -121,4 +113,3 @@ $metadata = [ordered]@{
     size = (Get-Item -LiteralPath $wheel).Length
 }
 $metadata | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $artifact 'artifact.json') -Encoding utf8
-Get-Content -LiteralPath (Join-Path $artifact 'verification.json')

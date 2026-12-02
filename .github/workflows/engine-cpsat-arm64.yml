@@ -32,13 +32,21 @@ jobs:
           ref: 551ad10d94835c99e5e1e684500d3db398c0e345
           path: upstream/ortools
           persist-credentials: false
-      - name: 编译并验收 Windows ARM64 wheel
+      - name: 编译 Windows ARM64 wheel
+        id: compile-wheel
         shell: pwsh
         run: >-
           ./engines/cpsat/build.ps1
           -SourceDir ./upstream/ortools
           -Python (Join-Path $env:RUNNER_TEMP 'cp-sat-python/python/python.exe')
           -WorkDir (Join-Path $env:RUNNER_TEMP 'cp-sat-work')
+          -ArtifactDir (Join-Path $env:RUNNER_TEMP 'cp-sat-artifact')
+      - name: 在独立 Python 环境离线验收
+        shell: pwsh
+        run: >-
+          ./engines/cpsat/verify-build.ps1
+          -Python (Join-Path $env:RUNNER_TEMP 'cp-sat-python/python/python.exe')
+          -WorkDir (Join-Path $env:RUNNER_TEMP 'cp-sat-verify')
           -ArtifactDir (Join-Path $env:RUNNER_TEMP 'cp-sat-artifact')
       - name: 留存已验收的 ARM64 制品
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -47,3 +55,11 @@ jobs:
           path: ${{ runner.temp }}/cp-sat-artifact/
           if-no-files-found: error
           retention-days: 14
+      - name: 留存验收失败的候选包供定位
+        if: failure() && steps.compile-wheel.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: cp-sat-win-arm64-unverified
+          path: ${{ runner.temp }}/cp-sat-artifact/
+          if-no-files-found: error
+          retention-days: 3
