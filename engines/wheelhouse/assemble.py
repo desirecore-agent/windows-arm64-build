@@ -15,12 +15,6 @@ from audit_wheels import audit_wheels
 
 ROOT = Path(__file__).resolve().parent
 SELECTION = ROOT / "builds.json"
-PYTHON_NAME = "cpython-3.13.9+20251014-aarch64-pc-windows-msvc-install_only_stripped.tar.gz"
-PYTHON_URL = (
-    "https://github.com/astral-sh/python-build-standalone/releases/download/20251014/"
-    + PYTHON_NAME.replace("+", "%2B")
-)
-PYTHON_SHA = "419cce7a099d21389fca32a9fd4f7364fc61b91a760369c803de57c6ee1ddb99"
 ENGINE_ASSETS = {
     "scip": (
         "ci/scip-arm64",
@@ -93,8 +87,6 @@ def prepare(workspace):
     dependencies["wheel_evidence"] = audit_wheels(wheel_directory)
     (package_root / "WHEELHOUSE.json").write_text(json.dumps(dependencies, indent=2) + "\n", encoding="utf-8")
     shutil.copy2(ROOT / "audit_wheels.py", package_root)
-    download(PYTHON_URL, workspace / PYTHON_NAME, 20_048_395, PYTHON_SHA)
-    subprocess.run(["tar", "-xzf", str(workspace / PYTHON_NAME), "-C", str(workspace)], check=True)
     print(f"已核验 {len(dependencies['wheel_evidence'])} 个 wheel")
 
 

@@ -20,15 +20,30 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.13.9'
-          architecture: arm64
+      - name: 准备固定的随包 CPython
+        shell: pwsh
+        run: |
+          $source = Get-Content -LiteralPath 'engines/wheelhouse/python.json' -Raw | ConvertFrom-Json
+          $root = (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'wheelhouse')).FullName
+          $archive = Join-Path $root $source.file
+          curl.exe --fail --location --silent --show-error --retry 3 --output $archive $source.url
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-Item -LiteralPath $archive).Length -ne $source.bytes -or
+            (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $source.sha256) {
+            throw 'CPython 固定归档校验失败'
+          }
+          tar.exe -xzf $archive -C $root
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & (Join-Path $root 'python/python.exe') -I -c 'import sys,sysconfig; assert sys.version_info[:3]==(3,13,9) and sysconfig.get_platform()=="win-arm64"; print(sys.version)'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: 准备并审查固定架构的 wheel
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python engines/wheelhouse/assemble.py prepare "$env:RUNNER_TEMP/wheelhouse"
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'wheelhouse'
+          $original = Join-Path $root 'python/python.exe'
+          & $original -B engines/wheelhouse/assemble.py prepare $root
       - name: 用随包 Python 离线安装及求解
         shell: pwsh
         run: |
@@ -45,11 +60,17 @@ jobs:
           & $python -I -m pip check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path -LiteralPath 'engines/wheelhouse/builds.json') {
-            $proof = & $python -I engines/wheelhouse/audit_wheels.py native
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $originalPath = $env:Path
+            try {
+              $env:Path = (Join-Path $env:SystemRoot 'System32')
+              $proof = & $python -I engines/wheelhouse/audit_wheels.py native
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            } finally {
+              $env:Path = $originalPath
+            }
             $proof | Set-Content -Encoding utf8 (Join-Path $root 'offline/NATIVE-SMOKE.json')
             Write-Output $proof
-            & python engines/wheelhouse/assemble.py publishable $root
+            & $original -B engines/wheelhouse/assemble.py publishable $root
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } else {
             & $python -I -c 'import numpy,pandas,pydantic,google.protobuf,sysconfig; assert sysconfig.get_platform()=="win-arm64"; print("ARM64 dependency preflight passed")'

@@ -1,0 +1,7 @@
+{
+  "version": "3.13.9",
+  "file": "cpython-3.13.9+20251014-aarch64-pc-windows-msvc-install_only_stripped.tar.gz",
+  "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20251014/cpython-3.13.9%2B20251014-aarch64-pc-windows-msvc-install_only_stripped.tar.gz",
+  "bytes": 20048395,
+  "sha256": "419cce7a099d21389fca32a9fd4f7364fc61b91a760369c803de57c6ee1ddb99"
+}
