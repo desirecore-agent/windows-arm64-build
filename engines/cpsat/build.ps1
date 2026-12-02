@@ -50,6 +50,25 @@ $after = @'
     GIT_TAG "66c46b8c9436613fd81bc5d03f63a61933a4dcc3"
 '@
 Update-Source 'cmake/dependencies/CMakeLists.txt' $before $after
+
+# 关闭 MathOpt 时，只跳过复制命令不够，CMake 还会解析命令参数里的目标。
+$optionalTargets = [ordered]@{
+    math_opt_core_pybind11 = 'BUILD_MATH_OPT'
+    math_opt_elemental_pybind11 = 'BUILD_MATH_OPT'
+    math_opt_io_pybind11 = 'BUILD_MATH_OPT'
+    status_py_extension_stub = 'BUILD_MATH_OPT'
+    pdlp_pybind11 = 'USE_PDLP'
+}
+foreach ($entry in $optionalTargets.GetEnumerator()) {
+    if ($entry.Value -eq 'BUILD_MATH_OPT') {
+        $copyTarget = '$<TARGET_FILE:{0}>' -f $entry.Key
+        Update-Source 'cmake/python.cmake' $copyTarget ('$<$<BOOL:${BUILD_MATH_OPT}>:{0}>' -f $copyTarget)
+    }
+    $wheelTarget = '''$<TARGET_FILE_NAME:{0}>''' -f $entry.Key
+    $optionalWheelTarget = '$<$<BOOL:@{0}@>:{1}$<COMMA>>' -f $entry.Value, $wheelTarget
+    Update-Source 'ortools/python/setup.py.in' ($wheelTarget + ',') $optionalWheelTarget
+}
+
 $patchFile = Join-Path $artifact 'ortools-arm64.patch'
 & git -C $source diff --binary "--output=$patchFile"
 
@@ -63,9 +82,9 @@ $config = @(
     '-S', $source, '-B', $build, '-G', $generator, '-A', 'ARM64',
     '-DCMAKE_CONFIGURATION_TYPES=Release', '-DCMAKE_POLICY_VERSION_MINIMUM=3.5',
     '-DBUILD_PYTHON=ON', '-DBUILD_DEPS=ON', '-DBUILD_TESTING=OFF',
-    '-DBUILD_EXAMPLES=OFF', '-DBUILD_SAMPLES=OFF', '-DBUILD_FLATZINC=OFF',
+    '-DBUILD_EXAMPLES=OFF', '-DBUILD_SAMPLES=OFF', '-DBUILD_FLATZINC=OFF', '-DBUILD_MATH_OPT=OFF',
     '-DBUILD_VENV=OFF', '-DFETCH_PYTHON_DEPS=OFF', '-DGENERATE_PYTHON_STUB=OFF',
-    '-DUSE_SCIP=OFF', '-DUSE_HIGHS=OFF', '-DUSE_COINOR=OFF',
+    '-DUSE_SCIP=OFF', '-DUSE_HIGHS=OFF', '-DUSE_COINOR=OFF', '-DUSE_PDLP=OFF',
     "-DPython3_EXECUTABLE=$python", "-DSWIG_EXECUTABLE=$swig"
 )
 & cmake @config

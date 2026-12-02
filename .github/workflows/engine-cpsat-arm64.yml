@@ -2,7 +2,7 @@ name: CP-SAT Windows ARM64
 
 on:
   push:
-    branches: [ci/cpsat-arm64]
+    branches: [ci/cpsat-minimal-arm64]
     paths:
       - '.github/workflows/engine-cpsat-arm64.yml'
       - 'engines/cpsat/**'
