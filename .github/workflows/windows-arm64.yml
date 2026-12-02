@@ -1,0 +1,123 @@
+name: Windows ARM64
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: '0'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26.9'
+          architecture: arm64
+          cache: false
+      - name: 验证原生环境并运行测试
+        shell: pwsh
+        run: |
+          if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ne 'Arm64') {
+            throw '预期 Windows ARM64 运行环境'
+          }
+          if ((go env GOOS) -cne 'windows' -or (go env GOARCH) -cne 'arm64') {
+            throw 'Go 目标须为 windows/arm64'
+          }
+          go version
+          go vet ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test ./...
+      - name: 打包并运行 ZIP 内的程序
+        shell: pwsh
+        env:
+          BUILD_REF_TYPE: ${{ github.ref_type }}
+          BUILD_REF_NAME: ${{ github.ref_name }}
+        run: |
+          $version = 'dev'
+          if ($env:BUILD_REF_TYPE -eq 'tag') {
+            if ($env:BUILD_REF_NAME -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') {
+              throw '发布 tag 须为 v主版本.次版本.修订号'
+            }
+            $version = $env:BUILD_REF_NAME
+          }
+
+          $staging = (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'arm64-staging')).FullName
+          $release = (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'arm64-release')).FullName
+          $archiveName = 'arm64-package-check-windows-arm64.zip'
+          $archive = Join-Path $release $archiveName
+          $exeName = 'arm64-package-check.exe'
+          $binary = Join-Path $staging $exeName
+          go build -trimpath -ldflags "-s -w -X main.version=$version" -o $binary .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Copy-Item -Path LICENSE, README.md -Destination $staging
+          Compress-Archive -LiteralPath @($binary, (Join-Path $staging 'LICENSE'), (Join-Path $staging 'README.md')) -DestinationPath $archive
+          $extracted = Join-Path $env:RUNNER_TEMP 'arm64-extracted'
+          Expand-Archive -LiteralPath $archive -DestinationPath $extracted
+          $packagedExe = Join-Path $extracted $exeName
+          $exeHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $packagedExe).Hash.ToLowerInvariant()
+          $reportedVersion = & $packagedExe --version
+          if ($LASTEXITCODE -ne 0 -or $reportedVersion -cne $version) {
+            throw '包内程序无法原生启动，或版本错误'
+          }
+          $report = & $packagedExe --file $packagedExe --sha256 $exeHash --json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $result = $report | ConvertFrom-Json
+          if ($result.architecture -cne 'arm64' -or $result.sha256 -cne $exeHash -or $result.file -cne $exeName) {
+            throw '包内程序的架构、文件名或 SHA-256 与实测不符'
+          }
+          Write-Output $report
+
+          $zipHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
+          [System.IO.File]::WriteAllText(
+            (Join-Path $release 'SHA256SUMS.txt'),
+            "$zipHash  $archiveName`n$exeHash  $exeName`n",
+            [System.Text.Encoding]::ASCII
+          )
+      - name: 留存经验证的公开工具
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-arm64
+          path: ${{ runner.temp }}/arm64-release/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build-and-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: windows-arm64
+          path: release
+      - name: 校验归档并发布
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          test "$(wc -l < release/SHA256SUMS.txt)" -eq 2
+          workdir=$(mktemp -d)
+          unzip -q release/arm64-package-check-windows-arm64.zip -d "$workdir"
+          cp release/arm64-package-check-windows-arm64.zip release/SHA256SUMS.txt "$workdir"
+          (cd "$workdir" && sha256sum --check SHA256SUMS.txt)
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Windows ARM64 $RELEASE_TAG" --generate-notes \
+            release/arm64-package-check-windows-arm64.zip release/SHA256SUMS.txt
