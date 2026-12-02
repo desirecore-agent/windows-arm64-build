@@ -30,6 +30,8 @@ $generator = 'Visual Studio 18 2026'
 function Update-Source([string]$relativePath, [string]$old, [string]$new) {
     $path = Join-Path $source $relativePath
     $contents = [IO.File]::ReadAllText($path).Replace("`r`n", "`n")
+    $old = $old.Replace("`r`n", "`n")
+    $new = $new.Replace("`r`n", "`n")
     if ([regex]::Matches($contents, [regex]::Escape($old)).Count -ne 1) {
         throw "源码替换点数量异常 $relativePath"
     }
