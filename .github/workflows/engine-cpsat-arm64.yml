@@ -37,6 +37,7 @@ jobs:
         run: >-
           ./engines/cpsat/build.ps1
           -SourceDir ./upstream/ortools
+          -Python (Join-Path $env:RUNNER_TEMP 'cp-sat-python/python/python.exe')
           -WorkDir (Join-Path $env:RUNNER_TEMP 'cp-sat-work')
           -ArtifactDir (Join-Path $env:RUNNER_TEMP 'cp-sat-artifact')
       - name: 留存已验收的 ARM64 制品

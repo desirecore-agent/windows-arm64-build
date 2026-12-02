@@ -1,5 +1,6 @@
 param(
     [Parameter(Mandatory)][string]$SourceDir,
+    [Parameter(Mandatory)][string]$Python,
     [Parameter(Mandatory)][string]$WorkDir,
     [Parameter(Mandatory)][string]$ArtifactDir
 )
@@ -11,7 +12,7 @@ $expectedCommit = '551ad10d94835c99e5e1e684500d3db398c0e345'
 $source = (Resolve-Path -LiteralPath $SourceDir).Path
 $work = (New-Item -Path $WorkDir -ItemType Directory).FullName
 $artifact = (New-Item -Path $ArtifactDir -ItemType Directory).FullName
-$python = (Get-Command python -CommandType Application).Source
+$python = (Resolve-Path -LiteralPath $Python).Path
 $build = Join-Path $work 'build'
 
 if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ne 'Arm64') {
@@ -21,11 +22,10 @@ if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString
 if ((& git -C $source rev-parse HEAD) -ne $expectedCommit -or (& git -C $source status --porcelain)) {
     throw 'OR-Tools 源码提交或工作区状态异常'
 }
-$swig = (Get-Command swig -CommandType Application).Source
+$swig = (Get-Command swig -CommandType Application | Select-Object -First 1).Source
 & $swig -version
 & cmake --version
-$help = & cmake --help
-$generator = if ($help -match 'Visual Studio 18 2026') { 'Visual Studio 18 2026' } else { 'Visual Studio 17 2022' }
+$generator = 'Visual Studio 18 2026'
 
 function Update-Source([string]$relativePath, [string]$old, [string]$new) {
     $path = Join-Path $source $relativePath
