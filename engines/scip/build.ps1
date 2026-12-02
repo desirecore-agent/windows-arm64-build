@@ -116,6 +116,7 @@ $receipt = [ordered]@{
     target = 'windows-arm64'
     abi = 'cp313'
     python = '3.13.9'
+    python_archive_sha256 = $env:SCIP_PYTHON_SHA256
     source = $versions
     msvc = $vsVersion
     cmake = $cmakeVersion
