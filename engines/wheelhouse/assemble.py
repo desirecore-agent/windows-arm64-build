@@ -17,13 +17,13 @@ ROOT = Path(__file__).resolve().parent
 SELECTION = ROOT / "builds.json"
 ENGINE_ASSETS = {
     "scip": (
-        "ci/scip-arm64",
+        {"ci/scip-arm64"},
         ".github/workflows/engine-scip-arm64.yml",
         "scip-win-arm64",
         "pyscipopt-6.2.1-cp313-cp313-win_arm64.whl",
     ),
     "cp_sat": (
-        "ci/cpsat-arm64",
+        {"ci/cpsat-arm64", "ci/cpsat-minimal-arm64"},
         ".github/workflows/engine-cpsat-arm64.yml",
         "cp-sat-win-arm64",
         "ortools-9.15.6755-cp313-cp313-win_arm64.whl",
@@ -47,16 +47,16 @@ def gh(*arguments):
 
 
 def import_engine(package_root, assets, selection):
-    branch, workflow, artifact, file = assets
+    branches, workflow, artifact, file = assets
     run_id = selection.get("run")
     commit = selection.get("sha", "")
     if not isinstance(run_id, int) or run_id <= 0 or not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError("引擎来源须为明确的 run 和完整提交")
     repository = os.environ["GITHUB_REPOSITORY"]
     info = json.loads(gh("api", f"repos/{repository}/actions/runs/{run_id}"))
-    if (info["head_sha"], info["head_branch"], info["conclusion"], info["path"]) != (
-        commit, branch, "success", workflow
-    ) or info["head_repository"]["full_name"] != repository:
+    if (info["head_sha"], info["conclusion"], info["path"]) != (commit, "success", workflow) or (
+        info["head_branch"] not in branches or info["head_repository"]["full_name"] != repository
+    ):
         raise ValueError(f"{artifact} 的运行来源、提交或状态不符")
     output = package_root / "sources" / artifact
     gh("run", "download", str(run_id), "--repo", repository, "--name", artifact, "--dir", str(output))
@@ -64,7 +64,7 @@ def import_engine(package_root, assets, selection):
     if len(wheels) != 1 or wheels[0].name.lower() != file:
         raise ValueError(f"{artifact} 的 wheel 文件不符")
     wheels[0].replace(package_root / "wheels" / file)
-    return {"run": run_id, "sha": commit, "wheel": file}
+    return {"run": run_id, "sha": commit, "branch": info["head_branch"], "wheel": file}
 
 
 def prepare(workspace):
