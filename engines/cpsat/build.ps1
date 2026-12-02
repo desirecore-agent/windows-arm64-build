@@ -51,7 +51,10 @@ $after = @'
 '@
 Update-Source 'cmake/dependencies/CMakeLists.txt' $before $after
 # 移植上游 MSVC 绑定修复，不改变 CP-SAT 主库。
-& git -C $source apply --ignore-whitespace (Join-Path $PSScriptRoot 'msvc-elemental-v9.15.patch')
+$compilerPatch = Join-Path $work 'msvc-elemental-v9.15.patch'
+$compilerPatchText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'msvc-elemental-v9.15.patch'))
+[IO.File]::WriteAllText($compilerPatch, $compilerPatchText.Replace("`r`n", "`n"))
+& git -C $source apply --ignore-whitespace $compilerPatch
 $patchFile = Join-Path $artifact 'ortools-arm64.patch'
 & git -C $source diff --binary "--output=$patchFile"
 
