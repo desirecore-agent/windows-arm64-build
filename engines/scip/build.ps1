@@ -40,8 +40,19 @@ foreach ($name in $versions.Keys) {
 $scip = Join-Path $build 'scip'
 $soplex = Join-Path $build 'soplex'
 $pyscipopt = Join-Path $build 'pyscipopt'
-git -C $scip apply --unidiff-zero --check $patch
-git -C $scip apply --unidiff-zero $patch
+# 仅替换固定源码的唯一卫语句。用文本锚点适配 checkout 的 CRLF 差异。
+$changes = @(Get-Content -LiteralPath $patch | Where-Object { $_ -match '^[+-]#elif ' })
+if ($changes.Count -ne 2 -or -not $changes[0].StartsWith('-') -or -not $changes[1].StartsWith('+')) {
+    throw 'ARM64 补丁不是预期的单行修改'
+}
+$before = $changes[0].Substring(1)
+$after = $changes[1].Substring(1)
+$intervalSource = Join-Path $scip 'src/scip/intervalarith.c'
+$sourceText = [IO.File]::ReadAllText($intervalSource)
+if ([Regex]::Matches($sourceText, [Regex]::Escape($before)).Count -ne 1) {
+    throw '固定 SCIP 源码缺少唯一的 ARM64 补丁锚点'
+}
+[IO.File]::WriteAllText($intervalSource, $sourceText.Replace($before, $after), [Text.UTF8Encoding]::new($false))
 Copy-Item $patch $publish
 Copy-Item (Join-Path $PSScriptRoot 'NOTICE.md') $publish
 Copy-Item (Join-Path $PSScriptRoot 'runtime-deps.txt') $publish
