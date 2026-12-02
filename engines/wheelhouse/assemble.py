@@ -87,6 +87,7 @@ def prepare(workspace):
     dependencies["wheel_evidence"] = audit_wheels(wheel_directory)
     (package_root / "WHEELHOUSE.json").write_text(json.dumps(dependencies, indent=2) + "\n", encoding="utf-8")
     shutil.copy2(ROOT / "audit_wheels.py", package_root)
+    shutil.copy2(ROOT / "README.md", package_root)
     print(f"已核验 {len(dependencies['wheel_evidence'])} 个 wheel")
 
 
