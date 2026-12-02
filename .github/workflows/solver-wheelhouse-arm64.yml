@@ -1,0 +1,65 @@
+name: Windows ARM64 离线求解器
+
+on:
+  push:
+    branches: [ci/solver-wheelhouse-arm64]
+    paths:
+      - engines/wheelhouse/**
+      - .github/workflows/solver-wheelhouse-arm64.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  wheelhouse:
+    runs-on: windows-11-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13.9'
+          architecture: arm64
+      - name: 准备并审查固定架构的 wheel
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python engines/wheelhouse/assemble.py prepare "$env:RUNNER_TEMP/wheelhouse"
+      - name: 用随包 Python 离线安装及求解
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'wheelhouse'
+          $original = Join-Path $root 'python/python.exe'
+          $venv = Join-Path $root 'venv'
+          & $original -I -m venv $venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $python = Join-Path $venv 'Scripts/python.exe'
+          $wheels = @(Get-ChildItem (Join-Path $root 'offline/wheels') -Filter '*.whl' | ForEach-Object FullName)
+          $env:PIP_CONFIG_FILE = 'NUL'
+          & $python -I -m pip --isolated install --disable-pip-version-check --no-index --no-deps --no-cache-dir @wheels
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $python -I -m pip check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Test-Path -LiteralPath 'engines/wheelhouse/builds.json') {
+            $proof = & $python -I engines/wheelhouse/audit_wheels.py native
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $proof | Set-Content -Encoding utf8 (Join-Path $root 'offline/NATIVE-SMOKE.json')
+            Write-Output $proof
+            & python engines/wheelhouse/assemble.py publishable $root
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            & $python -I -c 'import numpy,pandas,pydantic,google.protobuf,sysconfig; assert sysconfig.get_platform()=="win-arm64"; print("ARM64 dependency preflight passed")'
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: 留存经原生求解验证的发布文件
+        if: hashFiles('engines/wheelhouse/builds.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: offline-solvers-win-arm64
+          path: ${{ runner.temp }}/wheelhouse/release/*
+          if-no-files-found: error
+          retention-days: 7
