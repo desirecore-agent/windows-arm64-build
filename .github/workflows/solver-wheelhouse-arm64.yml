@@ -43,6 +43,8 @@ jobs:
         run: |
           $root = Join-Path $env:RUNNER_TEMP 'wheelhouse'
           $original = Join-Path $root 'python/python.exe'
+          & $original -X utf8 -B -m unittest discover -s engines/wheelhouse
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $original -X utf8 -B engines/wheelhouse/assemble.py prepare $root
       - name: 用随包 Python 离线安装及求解
         shell: pwsh
