@@ -1,0 +1,88 @@
+name: Windows ARM64 离线求解器
+
+on:
+  push:
+    branches: [ci/solver-wheelhouse-arm64]
+    paths:
+      - engines/wheelhouse/**
+      - .github/workflows/solver-wheelhouse-arm64.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  wheelhouse:
+    runs-on: windows-11-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: 准备固定的随包 CPython
+        shell: pwsh
+        run: |
+          $source = Get-Content -LiteralPath 'engines/wheelhouse/python.json' -Raw | ConvertFrom-Json
+          $root = (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'wheelhouse')).FullName
+          $archive = Join-Path $root $source.file
+          curl.exe --fail --location --silent --show-error --retry 3 --output $archive $source.url
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-Item -LiteralPath $archive).Length -ne $source.bytes -or
+            (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $source.sha256) {
+            throw 'CPython 固定归档校验失败'
+          }
+          tar.exe -xzf $archive -C $root
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & (Join-Path $root 'python/python.exe') -I -c 'import sys,sysconfig; assert sys.version_info[:3]==(3,13,9) and sysconfig.get_platform()=="win-arm64"; print(sys.version)'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: 准备并审查固定架构的 wheel
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'wheelhouse'
+          $original = Join-Path $root 'python/python.exe'
+          & $original -X utf8 -B -m unittest discover -s engines/wheelhouse
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $original -X utf8 -B engines/wheelhouse/assemble.py prepare $root
+      - name: 用随包 Python 离线安装及求解
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'wheelhouse'
+          $original = Join-Path $root 'python/python.exe'
+          $venv = Join-Path $root 'venv'
+          & $original -I -m venv $venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $python = Join-Path $venv 'Scripts/python.exe'
+          $wheels = @(Get-ChildItem (Join-Path $root 'offline/wheels') -Filter '*.whl' | ForEach-Object FullName)
+          $env:PIP_CONFIG_FILE = 'NUL'
+          & $python -I -m pip --isolated install --disable-pip-version-check --no-index --no-deps --no-cache-dir @wheels
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $python -I -m pip check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Test-Path -LiteralPath 'engines/wheelhouse/builds.json') {
+            $originalPath = $env:Path
+            try {
+              $env:Path = (Join-Path $env:SystemRoot 'System32')
+              $proof = & $python -I engines/wheelhouse/audit_wheels.py native
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            } finally {
+              $env:Path = $originalPath
+            }
+            $proof | Set-Content -Encoding utf8 (Join-Path $root 'offline/NATIVE-SMOKE.json')
+            Write-Output $proof
+            & $original -X utf8 -B engines/wheelhouse/assemble.py publishable $root
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            & $python -I -c 'import numpy,pandas,pydantic,google.protobuf,sysconfig; assert sysconfig.get_platform()=="win-arm64"; print("ARM64 dependency preflight passed")'
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: 留存经原生求解验证的发布文件
+        if: hashFiles('engines/wheelhouse/builds.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: offline-solvers-win-arm64
+          path: ${{ runner.temp }}/wheelhouse/release/*
+          if-no-files-found: error
+          retention-days: 7

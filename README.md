@@ -24,3 +24,18 @@ GOOS=windows GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -o arm64-package-chec
 ```
 
 GitHub Actions 在原生 Windows ARM64 上测试、打包，然后解压并实际运行 ZIP 中的程序。推送 `vX.Y.Z` tag 后，Release 发布已验过的 ZIP 及 SHA-256 清单。
+
+## Windows ARM64 原生求解器
+
+`engines/` 下的独立流水线使用 GitHub 原生 Windows ARM64 runner 构建 PySCIPOpt 和 OR-Tools CP-SAT。产物是 CPython 3.13 的 `win_arm64` wheel。联合验收使用固定的 CPython 3.13.9、13 个锁定依赖、全新虚拟环境和离线安装，逐个读取 PE 架构，并实际运行线性规划、整数规划、二次约束、不可行诊断和 CP-SAT 全局约束。
+
+独立构建的 wheel 使用随附的上游许可和可复查的源码来源。发布清单记录资产大小、SHA-256、构建 run ID 和原生求解回执。运行成功的离线验收是发布前提。
+
+对已下载的离线包，在 Windows ARM64 的 CPython 3.13.9 新虚拟环境中安装全部 wheel。
+
+```powershell
+$wheels = @(Get-ChildItem .\wheels -Filter '*.whl' | ForEach-Object FullName)
+python -I -m pip --isolated install --no-index --no-deps @wheels
+python -I -m pip check
+python -I .\audit_wheels.py native
+```

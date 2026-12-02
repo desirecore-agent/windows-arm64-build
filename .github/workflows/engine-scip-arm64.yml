@@ -1,0 +1,60 @@
+name: SCIP Windows ARM64
+
+on:
+  push:
+    branches: [ci/scip-arm64]
+    paths:
+      - 'engines/scip/**'
+      - '.github/workflows/engine-scip-arm64.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scip-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-11-arm
+    timeout-minutes: 95
+    env:
+      PYTHONUTF8: '1'
+      RELEASE: 'true'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: 准备固定版本的 Windows ARM64 CPython
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $root = (New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/scip-python-arm64").FullName
+          $archive = Join-Path $root 'python.tar.gz'
+          curl.exe --fail --location --retry 3 --output $archive 'https://github.com/astral-sh/python-build-standalone/releases/download/20251014/cpython-3.13.9%2B20251014-aarch64-pc-windows-msvc-install_only_stripped.tar.gz'
+          $expected = '419cce7a099d21389fca32a9fd4f7364fc61b91a760369c803de57c6ee1ddb99'
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expected) {
+            throw 'CPython 归档摘要不符'
+          }
+          tar.exe -xzf $archive -C $root
+          $python = Join-Path $root 'python'
+          foreach ($name in @('include/Python.h', 'libs/python313.lib', 'python.exe')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $python $name) -PathType Leaf)) {
+              throw "CPython SDK 缺少 $name"
+            }
+          }
+          & (Join-Path $python 'python.exe') -c "import sys, sysconfig; assert sys.version_info[:3] == (3, 13, 9); assert sysconfig.get_platform() == 'win-arm64'; print(sys.version)"
+          Add-Content -Encoding utf8 $env:GITHUB_PATH $python
+          Add-Content -Encoding utf8 $env:GITHUB_ENV "SCIP_PYTHON_SHA256=$expected"
+      - name: 编译 SCIP 和原生 Python wheel
+        shell: pwsh
+        run: ./engines/scip/build.ps1 -BuildRoot "$env:RUNNER_TEMP/scw" -Output "$env:RUNNER_TEMP/scip-win-arm64"
+      - name: 上传实际通过验证的求解器
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: scip-win-arm64
+          path: ${{ runner.temp }}/scip-win-arm64
+          if-no-files-found: error
+          retention-days: 14
