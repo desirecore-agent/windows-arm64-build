@@ -40,8 +40,8 @@ foreach ($name in $versions.Keys) {
 $scip = Join-Path $build 'scip'
 $soplex = Join-Path $build 'soplex'
 $pyscipopt = Join-Path $build 'pyscipopt'
-git -C $scip apply --check $patch
-git -C $scip apply $patch
+git -C $scip apply --unidiff-zero --check $patch
+git -C $scip apply --unidiff-zero $patch
 Copy-Item $patch $publish
 Copy-Item (Join-Path $PSScriptRoot 'NOTICE.md') $publish
 Copy-Item (Join-Path $PSScriptRoot 'runtime-deps.txt') $publish

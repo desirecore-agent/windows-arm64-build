@@ -1,10 +1,6 @@
 diff --git a/src/scip/intervalarith.c b/src/scip/intervalarith.c
 --- a/src/scip/intervalarith.c
 +++ b/src/scip/intervalarith.c
-@@ -302,4 +302,5 @@ double negate(
- /* cl or icl compiler on 32bit windows or icl compiler on 64bit windows
-  * cl on 64bit windows does not seem to support inline assembler
-+ * cl on arm windows does not support inline assembler at all
-  */
+@@ -305 +305 @@
 -#elif defined(_MSC_VER) && (defined(__INTEL_COMPILER) || !defined(_M_X64))
 +#elif defined(_MSC_VER) && !defined(_M_ARM) && !defined(_M_ARM64) && !defined(_M_ARM64EC) && (defined(__INTEL_COMPILER) || !defined(_M_X64))
