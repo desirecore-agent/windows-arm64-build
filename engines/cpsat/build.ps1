@@ -69,6 +69,10 @@ foreach ($entry in $optionalTargets.GetEnumerator()) {
     Update-Source 'ortools/python/setup.py.in' ($wheelTarget + ',') $optionalWheelTarget
 }
 
+# v9.15 的 ModelBuilder 仍会无条件链接 Gurobi，按构建选项禁用这两处调用。
+$optionalGurobiPatch = Join-Path $PSScriptRoot 'model-builder-disable-gurobi.patch'
+& git -C $source apply --check $optionalGurobiPatch
+& git -C $source apply $optionalGurobiPatch
 $patchFile = Join-Path $artifact 'ortools-arm64.patch'
 & git -C $source diff --binary "--output=$patchFile"
 
