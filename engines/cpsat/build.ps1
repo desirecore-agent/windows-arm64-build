@@ -62,7 +62,7 @@ $optionalTargets = [ordered]@{
 foreach ($entry in $optionalTargets.GetEnumerator()) {
     if ($entry.Value -eq 'BUILD_MATH_OPT') {
         $copyTarget = '$<TARGET_FILE:{0}>' -f $entry.Key
-        Update-Source 'cmake/python.cmake' $copyTarget ('$<$<BOOL:${BUILD_MATH_OPT}>:{0}>' -f $copyTarget)
+        Update-Source 'cmake/python.cmake' $copyTarget ('$<$<BOOL:${BUILD_MATH_OPT}>:' + $copyTarget + '>')
     }
     $wheelTarget = '''$<TARGET_FILE_NAME:{0}>''' -f $entry.Key
     $optionalWheelTarget = '$<$<BOOL:@{0}@>:{1}$<COMMA>>' -f $entry.Value, $wheelTarget
